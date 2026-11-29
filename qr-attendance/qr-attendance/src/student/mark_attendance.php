@@ -17,6 +17,9 @@ $student = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = trim($_POST['token'] ?? '');
+    if (strpos($token, 'SESSION_TOKEN:') === 0) {
+        $token = substr($token, strlen('SESSION_TOKEN:'));
+    }
 
     if (empty($token)) {
         $error = 'Please enter or scan a QR code token.';
@@ -27,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 SELECT s.id, s.teacher_id, s.starts_at, s.expires_at, s.status, cs.class_name, cs.subject_name
                 FROM attendance_session s
                 JOIN class_subject cs ON cs.id = s.class_subject_id
-                WHERE s.token = ? AND s.status = 'active'
+                WHERE s.token = ? AND s.status = 'active' AND s.expires_at > NOW()
                 LIMIT 1
             ");
             $stmt->execute([$token]);
@@ -50,8 +53,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     // Record attendance
                     $stmt = $pdo->prepare("
-                        INSERT INTO attendance (session_id, student_id, marked_by)
-                        VALUES (?, ?, 'qr_scan')
+                        INSERT INTO attendance (session_id, student_id, marked_at, marked_by)
+                        VALUES (?, ?, NOW(), 'qr_scan')
                     ");
                     $stmt->execute([$session['id'], $studentId]);
 
@@ -71,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Scan QR Code - Attendance</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
     <style>
         * {
             margin: 0;
@@ -230,20 +233,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             overflow: hidden;
             margin-bottom: 1.5rem;
             aspect-ratio: 1;
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 400px;
         }
 
         #video {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            display: block;
-            -webkit-transform: scaleX(-1);
-            transform: scaleX(-1);
         }
 
         #canvas {
@@ -418,18 +413,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <!-- Camera Tab -->
             <div id="camera" class="tab-content active">
                 <div class="camera-info">
-                    📷 Point your camera at the QR code. It will scan automatically.
+                    Point your camera at the QR code. It will scan automatically.
                 </div>
-                <div class="camera-container" id="camera-status">
-                    <video id="video" autoplay playsinline muted style="display: none;"></video>
+                <div class="camera-container">
+                    <video id="video" autoplay muted playsinline></video>
                     <canvas id="canvas"></canvas>
-                    <div style="color: white; text-align: center;">
-                        <p style="font-size: 2rem; margin-bottom: 1rem;">🎥</p>
-                        <p>Click "Start Camera" to begin scanning</p>
-                    </div>
                 </div>
-                <button type="button" class="btn btn-secondary" id="start-btn" onclick="startCamera()">Start Camera</button>
-                <button type="button" class="btn btn-danger" id="stop-btn" onclick="stopCamera()" style="display: none;">Stop Camera</button>
+                <button type="button" class="btn btn-secondary" onclick="startCamera()">Start Camera</button>
+                <button type="button" class="btn btn-danger" onclick="stopCamera()">Stop Camera</button>
             </div>
 
             <!-- Manual Entry Tab -->
@@ -442,9 +433,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             name="token" 
                             id="token" 
                             class="form-control" 
-                            placeholder="Paste QR token here"
+                            placeholder="Paste the token shown by your teacher"
                             maxlength="64">
-                        <div class="helper-text">Enter the QR code token manually</div>
+                        <div class="helper-text">Paste the Manual Entry Token shown with your teacher's QR code.</div>
                     </div>
                     <button type="submit" class="btn btn-primary">Mark Attendance</button>
                 </form>
@@ -475,35 +466,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        function startCamera() {
+        async function startCamera() {
             if (stream) return;
 
-            const video = document.getElementById('video');
-            const startBtn = document.getElementById('start-btn');
-            const stopBtn = document.getElementById('stop-btn');
-            const statusDiv = document.getElementById('camera-status');
+            if (typeof jsQR !== 'function') {
+                alert('QR scanning could not start because its library failed to load. Check your internet connection and reload the page.');
+                return;
+            }
 
-            navigator.mediaDevices.getUserMedia({ 
-                video: { 
-                    facingMode: 'environment',
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 }
-                },
-                audio: false
-            }).then(s => {
-                stream = s;
-                video.srcObject = stream;
-                video.style.display = 'block';
-                statusDiv.querySelectorAll('div').forEach(d => d.style.display = 'none');
-                startBtn.style.display = 'none';
-                stopBtn.style.display = 'block';
-                video.onloadedmetadata = () => {
-                    scanQRCode();
-                };
-            }).catch(err => {
-                alert('Camera access denied: ' + err.message + '\n\nPlease allow camera access in browser settings.');
-                console.error('Camera error:', err);
-            });
+            const video = document.getElementById('video');
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('Camera access requires a supported browser and a secure connection (HTTPS or localhost).');
+                return;
+            }
+
+            let cameraStream = null;
+            try {
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                stream = cameraStream;
+                video.srcObject = cameraStream;
+                await video.play();
+                if (stream !== cameraStream) return;
+                scanQRCode();
+            } catch (err) {
+                if (cameraStream) {
+                    cameraStream.getTracks().forEach(track => track.stop());
+                }
+                if (stream === cameraStream) {
+                    stream = null;
+                }
+                video.srcObject = null;
+                alert('Could not start camera preview: ' + err.message);
+            }
         }
 
         function stopCamera() {
@@ -511,68 +508,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 stream.getTracks().forEach(track => track.stop());
                 stream = null;
             }
-            const video = document.getElementById('video');
-            const startBtn = document.getElementById('start-btn');
-            const stopBtn = document.getElementById('stop-btn');
-            const statusDiv = document.getElementById('camera-status');
-            
-            video.style.display = 'none';
-            statusDiv.querySelectorAll('div').forEach(d => d.style.display = '');
-            startBtn.style.display = 'block';
-            stopBtn.style.display = 'none';
+            document.getElementById('video').srcObject = null;
         }
 
         function scanQRCode() {
             const video = document.getElementById('video');
             const canvas = document.getElementById('canvas');
             const ctx = canvas.getContext('2d');
-            let scanning = true;
-            let lastScan = 0;
 
             const scan = () => {
-                if (!stream || !scanning) return;
+                if (!stream) return;
 
-                // Skip if video isn't ready or dimensions are 0
-                if (video.readyState !== video.HAVE_ENOUGH_DATA || video.videoWidth === 0 || video.videoHeight === 0) {
+                if (!video.videoWidth || !video.videoHeight) {
                     requestAnimationFrame(scan);
                     return;
                 }
 
-                // Throttle scans to every 100ms for performance
-                const now = Date.now();
-                if (now - lastScan < 100) {
-                    requestAnimationFrame(scan);
-                    return;
-                }
-                lastScan = now;
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0);
 
-                try {
-                    canvas.width = video.videoWidth;
-                    canvas.height = video.videoHeight;
-                    
-                    // Draw video frame
-                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                    
-                    // Get image data only if canvas has valid dimensions
-                    if (canvas.width > 0 && canvas.height > 0) {
-                        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                        const code = jsQR(imageData.data, canvas.width, canvas.height);
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const code = jsQR(imageData.data, canvas.width, canvas.height);
 
-                        if (code && code.data) {
-                            scanning = false;
-                            stopCamera();
-                            const form = document.createElement('form');
-                            form.method = 'POST';
-                            form.innerHTML = `<input type="hidden" name="token" value="${code.data}">`;
-                            document.body.appendChild(form);
-                            form.submit();
-                            return;
-                        }
-                    }
-                } catch (e) {
-                    console.error('QR scan error:', e);
+                if (code) {
+                    // Send the QR data to the server
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    form.innerHTML = `<input type="hidden" name="token" value="${code.data}">`;
+                    document.body.appendChild(form);
+                    form.submit();
                 }
-                
+
                 requestAnimationFrame(scan);
             };
 

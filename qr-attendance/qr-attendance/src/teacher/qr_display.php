@@ -89,6 +89,36 @@ $isActive = $remainingSeconds > 0;
       border: 3px solid #333;
       border-radius: 10px;
     }
+
+    .manual-token-box {
+      background: #fff8e1;
+      border: 1px solid #ffe082;
+      border-radius: 8px;
+      padding: 18px;
+      margin: 20px 0;
+      text-align: left;
+    }
+    .manual-token-box h2 { font-size: 18px; margin-bottom: 8px; }
+    .manual-token-box p { color: #555; margin-bottom: 12px; }
+    .manual-token-row { display: flex; gap: 8px; }
+    .manual-token-value {
+      flex: 1;
+      min-width: 0;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font: 14px monospace;
+    }
+    .manual-token-copy {
+      border: 0;
+      border-radius: 6px;
+      padding: 10px 14px;
+      background: #0066cc;
+      color: white;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    #copy-status { min-height: 1em; margin: 10px 0 0; }
     
     .status { 
       padding: 20px; 
@@ -155,7 +185,7 @@ $isActive = $remainingSeconds > 0;
 <button class="btn btn-primary fullscreen-btn" onclick="toggleFullscreen()">⛶ Fullscreen</button>
 
 <div class="container" id="qr-container">
-  <h1>Scan QR Code</h1>
+  <h1> Scan QR Code</h1>
   <div class="class-info">
     <p><strong><?= htmlspecialchars($session['class_name']) ?></strong></p>
     <p><?= htmlspecialchars($session['subject_name']) ?></p>
@@ -163,6 +193,16 @@ $isActive = $remainingSeconds > 0;
 
   <div class="qr-display">
     <img src="data:image/png;base64,<?= $qrPngBase64 ?>" alt="QR Code">
+  </div>
+
+  <div class="manual-token-box">
+    <h2>Manual Entry Token</h2>
+    <p>If a student cannot scan the QR code, have them paste this token in Manual Entry.</p>
+    <div class="manual-token-row">
+      <input id="manual-token" class="manual-token-value" type="text" readonly value="<?= htmlspecialchars($session['token'], ENT_QUOTES, 'UTF-8') ?>" onclick="this.select()">
+      <button class="manual-token-copy" type="button" onclick="copyManualToken()">Copy Token</button>
+    </div>
+    <p id="copy-status" role="status" aria-live="polite"></p>
   </div>
 
   <div class="status <?= $isActive ? 'active' : 'expired' ?>">
@@ -187,6 +227,23 @@ $isActive = $remainingSeconds > 0;
 </div>
 
 <script>
+async function copyManualToken() {
+  const tokenInput = document.getElementById('manual-token');
+  const status = document.getElementById('copy-status');
+
+  try {
+    await navigator.clipboard.writeText(tokenInput.value);
+    status.textContent = 'Token copied.';
+  } catch (error) {
+    tokenInput.focus();
+    tokenInput.select();
+    const copied = document.execCommand('copy');
+    status.textContent = copied
+      ? 'Token copied.'
+      : 'Copy failed. Select and copy the token manually.';
+  }
+}
+
 function toggleFullscreen() {
   const elem = document.getElementById('qr-container');
   if (!document.fullscreenElement) {

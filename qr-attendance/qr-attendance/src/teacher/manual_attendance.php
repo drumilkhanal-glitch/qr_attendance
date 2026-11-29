@@ -7,73 +7,105 @@ require_once __DIR__ . '/../lib/db.php';
 $teacherId = (int)$_SESSION['teacher_id'];
 $pdo = db();
 
-// Get all students
-$stmt = $pdo->query("SELECT id, student_no, full_name FROM student WHERE is_active = TRUE ORDER BY student_no");
-$allStudents = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
 $message = '';
 $messageType = '';
+
+// Get recent sessions so manual marks can be added to the matching QR session.
+$stmt = $pdo->prepare("
+    SELECT s.id, s.session_name, s.starts_at, s.status,
+           cs.class_name, cs.subject_name,
+           (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id) AS total_marked
+    FROM attendance_session s
+    JOIN class_subject cs ON cs.id = s.class_subject_id
+    WHERE s.teacher_id = ?
+    ORDER BY s.starts_at DESC
+    LIMIT 20
+");
+$stmt->execute([$teacherId]);
+$recentSessions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Handle form submission for manual attendance
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $action = $_POST['action'];
     
-    if ($action === 'create_manual_session') {
-        $classSubjectId = (int)($_POST['class_subject_id'] ?? 0);
-        $sessionName = trim($_POST['session_name'] ?? 'Manual Attendance Session');
-        
-        if ($classSubjectId > 0) {
-            $token = bin2hex(random_bytes(32));
-            $qrPayload = "SESSION_TOKEN:" . $token;
-            
-            $stmt = $pdo->prepare("
-                INSERT INTO attendance_session (teacher_id, class_subject_id, token, qr_payload, session_name, starts_at, expires_at, status)
-                VALUES (?, ?, ?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL 24 HOUR), 'active')
-            ");
-            $stmt->execute([
-                $teacherId,
-                $classSubjectId,
-                $token,
-                $qrPayload,
-                $sessionName
-            ]);
-            
-            $_SESSION['current_session_id'] = (int)$pdo->lastInsertId();
-            $message = 'Session created. Select students to mark attendance.';
-            $messageType = 'success';
+    if ($action === 'select_session') {
+        $sessionId = (int)($_POST['session_id'] ?? 0);
+        $stmt = $pdo->prepare("
+            SELECT id FROM attendance_session
+            WHERE id = ? AND teacher_id = ?
+        ");
+        $stmt->execute([$sessionId, $teacherId]);
+
+        if ($sessionId > 0 && $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $_SESSION['manual_attendance_session_id'] = $sessionId;
+        } else {
+            $message = 'Please select one of your recent sessions.';
+            $messageType = 'error';
         }
     } elseif ($action === 'mark_attendance') {
         $sessionId = (int)($_POST['session_id'] ?? 0);
         $studentIds = $_POST['student_ids'] ?? [];
-        
-        if ($sessionId > 0 && !empty($studentIds)) {
-            $count = 0;
-            foreach ($studentIds as $studentId) {
-                $studentId = (int)$studentId;
-                try {
+
+        if ($sessionId <= 0 || !is_array($studentIds)) {
+            $message = 'Invalid attendance submission.';
+            $messageType = 'error';
+        } else {
+            $studentIds = array_values(array_unique(array_filter(
+                array_map('intval', $studentIds),
+                static fn(int $studentId): bool => $studentId > 0
+            )));
+
+            if (empty($studentIds)) {
+                $message = 'Select at least one student to mark attendance.';
+                $messageType = 'error';
+            } else {
+                $stmt = $pdo->prepare("
+                    SELECT class_subject_id
+                    FROM attendance_session
+                    WHERE id = ? AND teacher_id = ?
+                ");
+                $stmt->execute([$sessionId, $teacherId]);
+                $session = $stmt->fetch(PDO::FETCH_ASSOC);
+
+                if (!$session) {
+                    http_response_code(403);
+                    $message = 'This attendance session is not available to your account.';
+                    $messageType = 'error';
+                } else {
+                    $studentPlaceholders = implode(', ', array_fill(0, count($studentIds), '?'));
                     $stmt = $pdo->prepare("
                         INSERT INTO attendance (session_id, student_id, marked_at, marked_by)
-                        VALUES (?, ?, NOW(), 'manual')
+                        SELECT ?, se.student_id, NOW(), 'manual'
+                        FROM student_enrollment se
+                        JOIN student s ON s.id = se.student_id
+                        WHERE se.class_subject_id = ?
+                          AND s.is_active = TRUE
+                          AND se.student_id IN ($studentPlaceholders)
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM attendance a
+                              WHERE a.session_id = ? AND a.student_id = se.student_id
+                          )
                     ");
-                    $stmt->execute([$sessionId, $studentId]);
-                    $count++;
-                } catch (PDOException $e) {
-                    // Already marked, skip
+                    $stmt->execute(array_merge(
+                        [$sessionId, (int)$session['class_subject_id']],
+                        $studentIds,
+                        [$sessionId]
+                    ));
+                    header('Location: /teacher/session.php?id=' . $sessionId);
+                    exit;
                 }
             }
-            // Redirect to reports to show success
-            header('Location: /teacher/reports.php?marked=' . $count);
-            exit;
         }
     } elseif ($action === 'end_session') {
-        unset($_SESSION['current_session_id']);
-        $message = ' Session ended.';
+        unset($_SESSION['manual_attendance_session_id']);
+        $message = 'Session selection cleared.';
         $messageType = 'info';
     }
 }
 
 // Get current session if exists
-$currentSessionId = $_SESSION['current_session_id'] ?? null;
+$currentSessionId = $_SESSION['manual_attendance_session_id'] ?? null;
 $currentSession = null;
 $sessionAttendees = [];
 $enrolledStudents = [];
@@ -109,10 +141,6 @@ if ($currentSessionId) {
         $enrolledStudents = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 }
-
-// Get class subjects
-$stmt = $pdo->query("SELECT id, class_name, subject_name FROM class_subject ORDER BY class_name, subject_name");
-$subjects = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 ?>
 <!DOCTYPE html>
@@ -350,41 +378,49 @@ $subjects = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <?php endif; ?>
 
         <?php if (!$currentSession): ?>
-            <!-- Create Session -->
+            <!-- Select Existing QR Session -->
             <div class="card">
-                <h2 style="margin-bottom: 20px;">Start New Session</h2>
-                <form method="post">
-                    <input type="hidden" name="action" value="create_manual_session">
-                    
+                <h2 style="margin-bottom: 20px;">Select a Recent QR Session</h2>
+                <p style="margin-bottom: 18px;">Manual attendance will be added to the selected session and labeled as manually marked.</p>
+                <?php if (empty($recentSessions)): ?>
+                    <div class="empty-state">
+                        <p>No sessions found. Create a QR session before marking attendance manually.</p>
+                    </div>
+                <?php else: ?>
+                    <form method="post">
+                        <input type="hidden" name="action" value="select_session">
                     <div class="form-group">
-                        <label for="class_subject_id">Select Class/Subject</label>
-                        <select name="class_subject_id" id="class_subject_id" required>
-                            <option value="">-- Choose --</option>
-                            <?php foreach ($subjects as $s): ?>
-                                <option value="<?= (int)$s['id'] ?>">
-                                    <?= htmlspecialchars($s['class_name'] . ' • ' . $s['subject_name']) ?>
+                        <label for="session_id">QR Session</label>
+                        <select name="session_id" id="session_id" required>
+                            <option value="">-- Choose a session --</option>
+                            <?php foreach ($recentSessions as $recentSession): ?>
+                                <option value="<?= (int)$recentSession['id'] ?>">
+                                    <?= htmlspecialchars(
+                                        $recentSession['class_name'] . ' • ' .
+                                        $recentSession['subject_name'] . ' • ' .
+                                        ($recentSession['session_name'] ?: 'QR Session') . ' • ' .
+                                        date('M d, Y h:i A', strtotime($recentSession['starts_at'])) .
+                                        ' • ' . ucfirst($recentSession['status']) .
+                                        ' • ' . (int)$recentSession['total_marked'] . ' marked'
+                                    ) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    
-                    <div class="form-group">
-                        <label for="session_name">Session Name (Optional)</label>
-                        <input type="text" name="session_name" id="session_name" placeholder="e.g., Lecture - Topic 1" maxlength="255" style="width: 100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px;">
-                    </div>
-                    
-                    <button type="submit" class="btn btn-primary">✓ Start Session</button>
-                </form>
+                        <button type="submit" class="btn btn-primary">Continue to Mark Attendance</button>
+                    </form>
+                <?php endif; ?>
             </div>
 
         <?php else: ?>
-            <!-- Session Active -->
+            <!-- Selected Session -->
             <div class="session-info">
-                <h3>✓ Active Session</h3>
+                <h3>✓ Selected QR Session</h3>
                 <p><strong> Class:</strong> <?= htmlspecialchars($currentSession['class_name']) ?></p>
                 <p><strong> Subject:</strong> <?= htmlspecialchars($currentSession['subject_name']) ?></p>
+                <p><strong> Session:</strong> <?= htmlspecialchars($currentSession['session_name'] ?: 'QR Session') ?></p>
                 <p><strong> Total Marked:</strong> <?= (int)$currentSession['total_marked'] ?></p>
-                <div class="session-status">🟢 Session ID: <?= (int)$currentSession['id'] ?></div>
+                <div class="session-status"><?= htmlspecialchars(ucfirst($currentSession['status'])) ?> • Session ID: <?= (int)$currentSession['id'] ?></div>
             </div>
 
             <!-- Mark Attendance -->
@@ -430,10 +466,6 @@ $subjects = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                         <div class="btn-group">
                             <button type="submit" class="btn btn-primary">✓ Mark Selected</button>
-                            <form method="post" style="flex: 1;">
-                                <input type="hidden" name="action" value="end_session">
-                                <button type="submit" class="btn btn-danger" style="width: 100%;">✕ End Session</button>
-                            </form>
                         </div>
 
                         <div class="summary">
@@ -441,6 +473,10 @@ $subjects = $stmt->fetchAll(PDO::FETCH_ASSOC);
                             <p>out of <?= count($enrolledStudents) ?> students selected</p>
                         </div>
                     <?php endif; ?>
+                </form>
+                <form method="post" style="margin-top: 10px;">
+                    <input type="hidden" name="action" value="end_session">
+                    <button type="submit" class="btn btn-danger" style="width: 100%;">Choose Another Session</button>
                 </form>
             </div>
         <?php endif; ?>

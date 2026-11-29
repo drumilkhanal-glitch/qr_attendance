@@ -32,7 +32,7 @@ if (!$session) {
 
 // Get attendance records
 $stmt = $pdo->prepare("
-    SELECT st.student_no, st.full_name, a.marked_at
+    SELECT st.student_no, st.full_name, a.marked_at, a.marked_by
     FROM attendance a
     JOIN student st ON st.id = a.student_id
     WHERE a.session_id = ?
@@ -585,8 +585,9 @@ $attendancePercentage = $totalEnrolled > 0 ? round(($attendanceRate / $totalEnro
                         <thead>
                             <tr>
                                 <th style="width: 20%;">Student Number</th>
-                                <th style="width: 40%;">Student Name</th>
-                                <th style="width: 40%;">Marked At</th>
+                                <th style="width: 35%;">Student Name</th>
+                                <th style="width: 25%;">Marked At</th>
+                                <th style="width: 20%;">Method</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -601,6 +602,7 @@ $attendancePercentage = $totalEnrolled > 0 ? round(($attendanceRate / $totalEnro
                                     <td>
                                         <span class="marked-time"><?= date('M d, Y • h:i A', strtotime($attendee['marked_at'])) ?></span>
                                     </td>
+                                    <td><?= $attendee['marked_by'] === 'manual' ? 'Manually Marked' : 'QR Scan' ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

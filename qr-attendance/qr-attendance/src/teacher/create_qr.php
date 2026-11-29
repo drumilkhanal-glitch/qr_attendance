@@ -9,17 +9,15 @@ $pdo = db();
 $error = '';
 $success = '';
 
-// Get teacher's classes
-$stmt = $pdo->prepare("
-    SELECT DISTINCT cs.id, cs.class_name, cs.subject_name 
-    FROM class_subject cs
-    WHERE cs.id IN (
-        SELECT DISTINCT class_subject_id FROM attendance_session WHERE teacher_id = ?
-    )
-    ORDER BY cs.class_name, cs.subject_name
+// Show all active classes; classes without an earlier session must also be selectable.
+$stmt = $pdo->query("
+    SELECT id, class_name, subject_name
+    FROM class_subject
+    WHERE is_active = TRUE
+    ORDER BY class_name, subject_name
 ");
-$stmt->execute([$teacherId]);
 $classes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$classSubjectIds = array_map('intval', array_column($classes, 'id'));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $classSubjectId = (int)($_POST['class_subject_id'] ?? 0);
@@ -28,6 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($classSubjectId <= 0) {
         $error = 'Please select a class.';
+    } elseif (!in_array($classSubjectId, $classSubjectIds, true)) {
+        $error = 'Please select a valid active class.';
     } elseif (empty($sessionName)) {
         $error = 'Please enter a session name.';
     } elseif ($durationMinutes < 1 || $durationMinutes > 480) {

@@ -60,7 +60,7 @@ $uniqueClasses = count(array_unique(array_column($records, 'class_name')));
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #667eea 0%, #6f449b 100%);
             min-height: 100vh;
             color: var(--gray-900);
         }
@@ -245,7 +245,7 @@ $uniqueClasses = count(array_unique(array_column($records, 'class_name')));
     </nav>
 
     <div class="container">
-        <h1 class="page-title">Welcome, <?= htmlspecialchars($student['full_name']) ?>!</h1>
+        <h1 class="page-title">Welcome, <?= htmlspecialchars($student['full_name']) ?></h1>
 
         <div class="stats-grid">
             <div class="stat-card">

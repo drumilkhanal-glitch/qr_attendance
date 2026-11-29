@@ -65,7 +65,7 @@ $totalAttendanceMarked = array_sum(array_column($sessions, 'attendance_count'));
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #667eea 0%, #6f449b 100%);
             min-height: 100vh;
             color: var(--gray-900);
         }
@@ -273,7 +273,7 @@ $totalAttendanceMarked = array_sum(array_column($sessions, 'attendance_count'));
     </nav>
 
     <div class="container">
-        <h1 class="page-title">Welcome, <?= htmlspecialchars($teacher['username']) ?>!</h1>
+        <h1 class="page-title">Welcome, <?= htmlspecialchars($teacher['username']) ?></h1>
 
         <div class="stats-grid">
             <div class="stat-card">
@@ -342,7 +342,7 @@ $totalAttendanceMarked = array_sum(array_column($sessions, 'attendance_count'));
                                 <td><?= $session['attendance_count'] ?> / <?= $session['unique_students'] ?></td>
                                 <td>
                                     <div class="action-buttons">
-                                        <a href="/teacher/view_enrollments.php?session_id=<?= $session['id'] ?>" class="btn" style="background: #2196F3;">View</a>
+                                        <a href="/teacher/session.php?id=<?= (int)$session['id'] ?>" class="btn" style="background: #2196F3;">View</a>
                                     </div>
                                 </td>
                             </tr>
