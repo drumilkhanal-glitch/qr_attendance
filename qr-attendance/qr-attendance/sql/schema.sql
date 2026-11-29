@@ -125,8 +125,15 @@ CREATE TABLE IF NOT EXISTS settings (
   description TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
-
+); 
+CREATE TABLE IF NOT EXISTS attendance_record (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  session_id  INT NOT NULL,
+  student_id  INT NOT NULL,
+  marked_at   DATETIME NOT NULL,          -- stored in UTC
+  UNIQUE KEY uniq_session_student (session_id, student_id),
+  KEY idx_session (session_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- ===== SEED DATA =====
 
 -- Insert Teachers

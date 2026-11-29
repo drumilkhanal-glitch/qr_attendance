@@ -29,7 +29,7 @@ function render_page($title, $content, $user_type = null, $logout = false) {
     </div>
 
     <div class="footer">
-        <p>© 2026 QR Attendance System | All Rights Reserved</p>
+        <p>© 2026 QR Attendance System</p>
     </div>
 </body>
 </html>

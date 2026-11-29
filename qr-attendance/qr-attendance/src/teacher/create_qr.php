@@ -67,283 +67,258 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+// Keep what the teacher typed if the form is shown again after an error
+$postedClassId = (int)($_POST['class_subject_id'] ?? 0);
+$postedName = (string)($_POST['session_name'] ?? '');
+$postedDuration = (int)($_POST['duration_minutes'] ?? 10);
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Create QR Session - Attendance Management</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Create QR Session - Attendance Management</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#122033; --muted:#55627a; --paper:#f4f6fa; --card:#fff; --line:#dde3ee;
+  --accent:#3347d6; --accent-dark:#2638b8; --accent-soft:#e8ebff; --danger:#b3261e;
+  --head:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"DM Sans","Segoe UI",system-ui,sans-serif;
+  --radius:18px;
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--body);color:var(--ink);background:var(--paper);line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+.wrap{width:min(1120px,100% - 2.5rem);margin-inline:auto}
 
-        :root {
-            --primary: #667eea;
-            --secondary: #764ba2;
-            --light: #f8f9ff;
-            --gray-500: #6b7280;
-            --gray-900: #111827;
-            --success: #10b981;
-            --danger: #dc2626;
-        }
+/* nav */
+.nav{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.nav .wrap{display:flex;align-items:center;justify-content:space-between;min-height:68px;gap:1rem}
+.brand{display:inline-flex;align-items:center;gap:.65rem;font:700 1.15rem var(--head);text-decoration:none}
+.brand-mark{width:34px;height:34px;border-radius:9px;background:var(--accent);display:grid;place-items:center}
+.nav-links{display:flex;align-items:center;gap:.5rem}
+.nl{display:inline-flex;align-items:center;min-height:40px;padding:.4rem 1rem;border-radius:10px;font:700 .92rem var(--body);text-decoration:none;color:var(--muted);transition:.15s}
+.nl:hover{color:var(--accent);background:var(--accent-soft)}
+.nl.out{border:2px solid var(--line);color:var(--ink)}
+.nl.out:hover{border-color:var(--danger);color:var(--danger);background:#fff}
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem 1rem;
-            color: var(--gray-900);
-        }
+/* layout */
+.page{display:grid;grid-template-columns:1.1fr .9fr;gap:2rem;padding:2.5rem 0 3.5rem;align-items:start}
+.crumb{display:inline-flex;align-items:center;gap:.4rem;color:var(--muted);text-decoration:none;font-weight:500;font-size:.95rem}
+.crumb:hover{color:var(--accent)}
+.form-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:2rem;margin-top:1rem}
+.form-card h1{font:800 clamp(1.7rem,3.5vw,2.2rem)/1.1 var(--head);letter-spacing:-.02em}
+.sub{color:var(--muted);margin-top:.4rem}
 
-        .navbar {
-            background: rgba(255, 255, 255, 0.95);
-            padding: 1rem 2rem;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            z-index: 100;
-        }
+form{margin-top:1.75rem;display:grid;gap:1.4rem}
+label,.lab{display:block;font-weight:700;font-size:.95rem;margin-bottom:.4rem}
+.hint{color:var(--muted);font-size:.88rem;margin-top:.4rem}
+select,input[type=text],input[type=number]{width:100%;min-height:52px;padding:.75rem 1rem;font:500 1rem var(--body);color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:12px;transition:border-color .15s,box-shadow .15s}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2355627a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:2.8rem}
+select:hover,input:hover{border-color:#b9c3d8}
+select:focus,input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px rgba(51,71,214,.15)}
+::placeholder{color:#8a95aa}
 
-        .navbar-content {
-            max-width: 1200px;
-            margin: 0 auto;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
+.alert{display:flex;gap:.7rem;align-items:flex-start;padding:.9rem 1.1rem;border-radius:14px;margin-top:1.25rem;font-weight:500;border:1px solid transparent}
+.alert svg{flex:none;width:22px;height:22px;margin-top:1px;stroke:currentColor;fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.alert-error{background:var(--danger-soft,#fde4e2);color:#a3231b;border-color:#f1b9b5}
+.alert-success{background:#def5ec;color:#087450;border-color:#9fdcc2}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem}
+.chip{min-height:40px;padding:.4rem 1rem;border-radius:999px;border:2px solid var(--line);background:#fff;font:700 .9rem var(--body);color:var(--ink);cursor:pointer;transition:.15s}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
 
-        .navbar-brand {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: var(--primary);
-        }
+.actions{display:grid;gap:.75rem;margin-top:.4rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:54px;border-radius:12px;font:700 1.05rem var(--body);text-decoration:none;border:2px solid transparent;cursor:pointer;transition:transform .15s,box-shadow .15s,background .15s}
+.btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent-dark);transform:translateY(-2px);box-shadow:0 10px 22px rgba(51,71,214,.3)}
+.btn-ghost{background:#fff;border-color:var(--line);color:var(--ink)}
+.btn-ghost:hover{border-color:var(--ink)}
 
-        .navbar-links {
-            display: flex;
-            gap: 1rem;
-        }
+/* side */
+.side{display:grid;gap:1.25rem;margin-top:2.6rem}
+.preview{background:var(--accent);color:#fff;border-radius:var(--radius);padding:1.75rem;position:relative;overflow:hidden}
+.preview::after{content:"";position:absolute;width:300px;height:300px;border-radius:50%;right:-110px;top:-130px;background:rgba(255,255,255,.09)}
+.preview>*{position:relative;z-index:1}
+.preview small{color:#dfe4ff;font-weight:500}
+.preview .big{font:800 2.4rem/1.1 var(--head);margin-top:.3rem;font-variant-numeric:tabular-nums}
+.preview p{color:#dfe4ff;margin-top:.5rem;font-size:.95rem}
 
-        .navbar-links a {
-            color: var(--primary);
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 0.9rem;
-        }
+/* live clock row */
+.now-row{display:flex;justify-content:space-between;align-items:center;padding-bottom:.9rem;margin-bottom:.9rem;border-bottom:1px solid rgba(255,255,255,.22)}
+.now-row span{color:#dfe4ff;font-weight:500}
+.now-row strong{font:700 1.05rem var(--head);font-variant-numeric:tabular-nums}
 
-        .navbar-links a:hover {
-            color: var(--secondary);
-        }
+.steps{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.5rem}
+.steps h2{font:700 1.2rem var(--head);margin-bottom:1rem}
+.steps ol{list-style:none;padding:0;display:grid;gap:1rem;counter-reset:s}
+.steps li{display:flex;gap:.9rem;counter-increment:s}
+.steps li::before{content:counter(s);flex:none;width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent-dark);display:grid;place-items:center;font:700 .9rem var(--head)}
+.steps strong{display:block}
+.steps span{color:var(--muted);font-size:.93rem}
 
-        .container {
-            width: 100%;
-            max-width: 500px;
-            margin-top: 80px;
-        }
-
-        .card {
-            background: white;
-            border-radius: 1rem;
-            padding: 2rem;
-            box-shadow: 0 10px 50px rgba(0,0,0,0.3);
-        }
-
-        .card-header {
-            margin-bottom: 2rem;
-            text-align: center;
-        }
-
-        .card-title {
-            font-size: 1.75rem;
-            font-weight: 800;
-            margin-bottom: 0.5rem;
-        }
-
-        .card-subtitle {
-            color: var(--gray-500);
-            font-size: 0.95rem;
-        }
-
-        .form-group {
-            margin-bottom: 1.5rem;
-        }
-
-        .form-label {
-            display: block;
-            margin-bottom: 0.5rem;
-            font-weight: 600;
-            color: var(--gray-900);
-            font-size: 0.95rem;
-        }
-
-        .form-control {
-            width: 100%;
-            padding: 0.75rem;
-            border: 2px solid #e5e7eb;
-            border-radius: 0.5rem;
-            font-size: 1rem;
-            transition: border-color 0.2s;
-            font-family: inherit;
-        }
-
-        .form-control:focus {
-            outline: none;
-            border-color: var(--primary);
-        }
-
-        .alert {
-            padding: 1rem;
-            border-radius: 0.5rem;
-            margin-bottom: 1.5rem;
-            font-weight: 500;
-        }
-
-        .alert-error {
-            background: #fee2e2;
-            color: #7f1d1d;
-            border-left: 4px solid var(--danger);
-        }
-
-        .alert-success {
-            background: #d1fae5;
-            color: #065f46;
-            border-left: 4px solid var(--success);
-        }
-
-        .btn {
-            width: 100%;
-            padding: 0.75rem;
-            border: none;
-            border-radius: 0.5rem;
-            font-size: 1rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-            text-decoration: none;
-            display: inline-block;
-            text-align: center;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, var(--primary), var(--secondary));
-            color: white;
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
-        }
-
-        .btn-secondary {
-            background: #e5e7eb;
-            color: var(--gray-900);
-            margin-top: 1rem;
-        }
-
-        .btn-secondary:hover {
-            background: #d1d5db;
-        }
-
-        .helper-text {
-            font-size: 0.85rem;
-            color: var(--gray-500);
-            margin-top: 0.25rem;
-        }
-
-        @media (max-width: 768px) {
-            .container {
-                margin-top: 100px;
-            }
-
-            .card {
-                padding: 1.5rem;
-            }
-
-            .card-title {
-                font-size: 1.5rem;
-            }
-        }
-    </style>
+@media (max-width:900px){
+  .page{grid-template-columns:1fr;gap:1.5rem}
+  .side{margin-top:0;order:-1}
+  .steps{display:none}
+  .preview{padding:1.25rem}
+  .preview .big{font-size:1.9rem}
+}
+@media (max-width:480px){.form-card{padding:1.35rem}.nl:not(.out){display:none}}
+@media (prefers-reduced-motion:reduce){.btn,.chip{transition:none}}
+</style>
 </head>
 <body>
-    <nav class="navbar">
-        <div class="navbar-content">
-            <div class="navbar-brand">QR Attendance</div>
-            <div class="navbar-links">
-                <a href="/teacher/dashboard.php">Dashboard</a>
-                <a href="/logout.php">Logout</a>
-            </div>
-        </div>
-    </nav>
 
-    <div class="container">
-        <div class="card">
-            <div class="card-header">
-                <h1 class="card-title">Create QR Session</h1>
-                <p class="card-subtitle">Generate a new QR code for students to scan</p>
-            </div>
-
-            <?php if ($error): ?>
-                <div class="alert alert-error"><?= htmlspecialchars($error) ?></div>
-            <?php endif; ?>
-
-            <?php if ($success): ?>
-                <div class="alert alert-success"><?= htmlspecialchars($success) ?></div>
-            <?php endif; ?>
-
-            <form method="POST">
-                <div class="form-group">
-                    <label for="class_subject_id" class="form-label">Select Class</label>
-                    <select name="class_subject_id" id="class_subject_id" class="form-control" required>
-                        <option value="">-- Choose a class --</option>
-                        <?php foreach ($classes as $class): ?>
-                            <option value="<?= (int)$class['id'] ?>">
-                                <?= htmlspecialchars($class['class_name'] . ' - ' . $class['subject_name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                    <div class="helper-text">Select the class for this attendance session</div>
-                </div>
-
-                <div class="form-group">
-                    <label for="session_name" class="form-label">Session Name</label>
-                    <input 
-                        type="text" 
-                        name="session_name" 
-                        id="session_name" 
-                        class="form-control" 
-                        placeholder="e.g., Lecture - Topic 1"
-                        maxlength="255"
-                        required>
-                    <div class="helper-text">Give this session a descriptive name</div>
-                </div>
-
-                <div class="form-group">
-                    <label for="duration_minutes" class="form-label">Duration (Minutes)</label>
-                    <input 
-                        type="number" 
-                        name="duration_minutes" 
-                        id="duration_minutes" 
-                        class="form-control" 
-                        value="10"
-                        min="1"
-                        max="480"
-                        required>
-                    <div class="helper-text">How long should this QR code remain valid? (1-480 minutes)</div>
-                </div>
-
-                <button type="submit" class="btn btn-primary">Generate & Display QR Code</button>
-                <a href="/teacher/dashboard.php" class="btn btn-secondary">Back to Dashboard</a>
-            </form>
-        </div>
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="/teacher/dashboard.php">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 12h8"/></svg>
+      </span>
+      QR Attendance
+    </a>
+    <div class="nav-links">
+      <a class="nl" href="/teacher/dashboard.php">Dashboard</a>
+      <a class="nl out" href="/logout.php">Logout</a>
     </div>
+  </div>
+</nav>
+
+<main class="wrap page">
+
+  <div>
+    <a class="crumb" href="/teacher/dashboard.php">&larr; Back to dashboard</a>
+
+    <section class="form-card" aria-labelledby="title">
+      <h1 id="title">Create QR session</h1>
+      <p class="sub">Generate a new QR code for students to scan.</p>
+
+      <?php if ($error): ?>
+        <div class="alert alert-error" role="alert">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+          <span><?= htmlspecialchars($error) ?></span>
+        </div>
+      <?php endif; ?>
+
+      <?php if ($success): ?>
+        <div class="alert alert-success" role="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>
+          <span><?= htmlspecialchars($success) ?></span>
+        </div>
+      <?php endif; ?>
+
+      <form method="POST" id="f">
+        <div>
+          <label for="class_subject_id">Select Class</label>
+          <select id="class_subject_id" name="class_subject_id" required>
+            <option value="">-- Choose a class --</option>
+            <?php foreach ($classes as $class): ?>
+              <option value="<?= (int)$class['id'] ?>" <?= $postedClassId === (int)$class['id'] ? 'selected' : '' ?>>
+                <?= htmlspecialchars($class['class_name'] . ' - ' . $class['subject_name']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+          <p class="hint">Select the class for this attendance session.</p>
+        </div>
+
+        <div>
+          <label for="session_name">Session Name</label>
+          <input type="text" id="session_name" name="session_name" placeholder="e.g., Lecture - Topic 1" maxlength="255" required value="<?= htmlspecialchars($postedName) ?>">
+          <p class="hint">Give this session a descriptive name.</p>
+        </div>
+
+        <div>
+          <label for="duration_minutes">Duration (Minutes)</label>
+          <input type="number" id="duration_minutes" name="duration_minutes" value="<?= $postedDuration > 0 ? $postedDuration : 10 ?>" min="1" max="480" required inputmode="numeric">
+          <div class="chips" role="group" aria-label="Quick durations">
+            <button type="button" class="chip" data-m="5">5 min</button>
+            <button type="button" class="chip" data-m="10">10 min</button>
+            <button type="button" class="chip" data-m="30">30 min</button>
+            <button type="button" class="chip" data-m="60">1 hour</button>
+          </div>
+          <p class="hint">How long should this QR code remain valid? (1-480 minutes)</p>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" type="submit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 12h8"/></svg>
+            Generate &amp; display QR code
+          </button>
+          <a class="btn btn-ghost" href="/teacher/dashboard.php">Back to dashboard</a>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <aside class="side">
+    <div class="preview">
+      <div class="now-row">
+        <span>Current time</span>
+        <strong id="now">--:--:--</strong>
+      </div>
+      <small>The QR code will be valid until</small>
+      <div class="big" id="until">--:--</div>
+      <p id="until-note">Students can scan it for 10 minutes after you generate it.</p>
+    </div>
+    <div class="steps">
+      <h2>How it works</h2>
+      <ol>
+        <li><div><strong>Create the session</strong><span>Pick the class and how long the code stays valid.</span></div></li>
+        <li><div><strong>Show the QR code</strong><span>Display it on the projector or share your screen.</span></div></li>
+        <li><div><strong>Students scan</strong><span>Each scan is verified and marked present automatically.</span></div></li>
+      </ol>
+    </div>
+  </aside>
+
+</main>
+
+<script>
+(function(){
+  var d=document.getElementById("duration_minutes"),
+      until=document.getElementById("until"),
+      note=document.getElementById("until-note"),
+      now=document.getElementById("now"),
+      chips=document.querySelectorAll(".chip");
+
+  function fmt(date,withSeconds){
+    var o={hour:"2-digit",minute:"2-digit"};
+    if(withSeconds) o.second="2-digit";
+    return date.toLocaleTimeString([],o);
+  }
+
+  function update(){
+    var current=new Date();
+    now.textContent=fmt(current,true);          // live clock, ticks every second
+
+    var m=parseInt(d.value,10);
+    chips.forEach(function(c){
+      c.setAttribute("aria-pressed",String(parseInt(c.dataset.m,10)===m));
+    });
+
+    if(!m||m<1||m>480){
+      until.textContent="--:--";
+      note.textContent="Enter a duration between 1 and 480 minutes.";
+      return;
+    }
+    until.textContent=fmt(new Date(current.getTime()+m*60000),false); // now + duration
+    note.textContent="Students can scan it for "+m+" minute"+(m===1?"":"s")+" after you generate it.";
+  }
+
+  chips.forEach(function(c){
+    c.addEventListener("click",function(){d.value=c.dataset.m;update();});
+  });
+  d.addEventListener("input",update);
+
+  update();
+  setInterval(update,1000);
+})();
+</script>
 </body>
 </html>

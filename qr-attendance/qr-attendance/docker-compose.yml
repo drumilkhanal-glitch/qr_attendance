@@ -41,3 +41,5 @@ volumes:
   app_vendor:
   app_data:
   db_data:
+  
+command: --skip-name-resolve
